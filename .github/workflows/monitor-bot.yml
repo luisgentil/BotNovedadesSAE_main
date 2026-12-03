@@ -1,0 +1,47 @@
+name: Monitor Novedades y Noticias
+
+on:
+  schedule:
+    - cron: "14 8,11,13,15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: monitor-novedades-json
+  cancel-in-progress: false
+
+jobs:
+  check-updates:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Ejecutar comprobación y enviar a Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHATID: ${{ secrets.CHATID }}
+        run: node run-check.js
+
+      - name: Guardar estado de JSON si hubo cambios
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f novedades.json ultimo.json novedadesNoticias.json ultimoNoticias.json 2>/dev/null || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: actualizar estado de novedades y noticias"
+            git pull --rebase --autostash origin HEAD
+            git push
+          fi
